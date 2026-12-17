@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+# The made-up password of the demo database; it exists only in the mock AWS.
+[[allowlists]]
+regexes = ['''mock-only-password''']

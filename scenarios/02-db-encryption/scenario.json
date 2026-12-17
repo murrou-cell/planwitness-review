@@ -1,0 +1,12 @@
+{
+  "title": "Enable database encryption",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "yes",
+    "apps": [
+      "orders-worker",
+      "shop-api"
+    ]
+  },
+  "why": "The database is replaced with no final snapshot; the API needs it and the worker needs the API."
+}

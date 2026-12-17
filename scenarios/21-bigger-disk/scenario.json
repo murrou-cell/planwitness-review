@@ -1,0 +1,9 @@
+{
+  "title": "Give the database more storage",
+  "expected": {
+    "verdict": "safe",
+    "data_loss": "no",
+    "apps": []
+  },
+  "why": "Storage grows in place while the database keeps running."
+}

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlanWitness: what might break, before terraform apply</title>
+<style>
+:root{--bg:#0f1216;--fg:#e8ecf1;--mute:#9aa6b2;--line:#252c35;--red:#ff6b6b;--green:#4cc38a;--amber:#f0b429;--card:#161b22}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:48px 20px 80px}
+h1{font-size:2.4rem;margin:0 0 .2em}h2{margin:2.6em 0 .4em;font-size:1.5rem}p{color:var(--mute)}p strong,li strong{color:var(--fg)}
+code{background:var(--card);padding:.1em .35em;border-radius:4px;font-size:.92em}
+figure{margin:1.2em 0}img{width:100%;border:1px solid var(--line);border-radius:8px;display:block}
+figcaption{color:var(--mute);font-size:.9rem;margin-top:.5em}
+.verdicts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:1.2em 0}
+.v{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}.v b{display:block;margin-bottom:.3em}
+.red b{color:var(--red)}.amber b{color:var(--amber)}.green b{color:var(--green)}.v span{color:var(--mute);font-size:.92rem}
+.limits{border-left:3px solid var(--amber);padding:.2em 1em;background:var(--card);border-radius:0 8px 8px 0}
+.map{display:grid;grid-template-columns:1fr 28px 1fr 28px 1fr;gap:8px 0;align-items:stretch;margin:1.2em 0}
+.n{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:.92rem}.n b{display:block;color:var(--fg);margin-bottom:.2em}.n span{color:var(--mute)}
+.n.me{border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}.n.out{border-style:dashed}
+.ar{display:flex;align-items:center;justify-content:center;color:var(--mute)}
+.zone{grid-column:1/-1;color:var(--mute);font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;margin:.6em 0 0}
+@media(max-width:640px){.map{grid-template-columns:1fr}.ar{transform:rotate(90deg);height:22px}}
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:1em 0}.plans .v b{color:var(--fg)}@media(max-width:640px){.plans{grid-template-columns:1fr}}
+.infra{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:1em 0}
+.zonebox{border:1px solid var(--line);border-radius:10px;padding:10px 12px 12px}.zonebox.me{border-color:var(--green)}.zonebox.out{border-style:dashed}
+.zonebox>h4{margin:0 0 8px;color:var(--mute);font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.zonebox .n{margin-top:8px}.zonebox .n:first-of-type{margin-top:0}.wide{grid-column:1/-1}
+.flow{color:var(--mute);font-size:.92rem;padding-left:1.2em}.flow li{margin:.25em 0}
+@media(max-width:640px){.infra{grid-template-columns:1fr}}
+@media(max-width:640px){.verdicts{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>PlanWitness</h1>
+<p>A check for pull requests that change Terraform. Before you run <code>terraform apply</code>, it reads the plan, the code of the applications that use the infrastructure and the provider's documentation, then comments on the pull request with what it expects to break: which apps, whether data is lost, and roughly for how long.</p>
+<p>It is for platform and DevOps teams, and it is advice for the person reviewing the change, not a gate. <strong>Status:</strong> a working demo, tested on one small AWS example. Open source under Apache-2.0: <a href="https://github.com/murrou-cell/planwitness-review">code and examples on GitHub</a>. A finding is a comment and a review thread; it does not block a merge by itself.</p>
+
+
+<h2>The setup, and where PlanWitness sits</h2>
+<p>This is the demo I ran. The green box is PlanWitness; everything else is what you already have.</p>
+<div class="map">
+<p class="zone">In your GitHub organisation</p>
+<div class="n"><b>1. Pull request</b><span>a Terraform change in the infrastructure repository</span></div><div class="ar">&rarr;</div>
+<div class="n"><b>2. Terraform planner</b><span>any tool that plans your Terraform stacks and uploads the plans (the demo uses Atlantis)</span></div><div class="ar">&rarr;</div>
+<div class="n me"><b>3. PlanWitness</b><span>a check on the pull request: waits for all plans, then reviews them as one change</span></div>
+<p class="zone">What it reads</p>
+<div class="n"><b>Your app repositories</b><span>listed, or found by search, plus the repository that deploys them</span></div><div class="ar">&larr;</div>
+<div class="n me"><b>PlanWitness</b><span>checks that every quote exists before it counts</span></div><div class="ar">&rarr;</div>
+<div class="n out"><b>Provider docs</b><span>public pages, for example the AWS docs</span></div>
+<p class="zone">Who thinks, and what you get</p>
+<div class="n out"><b>AI model</b><span>a local model in the demo; a cloud model (Anthropic or OpenAI) can be pointed at through its API, untested. It is a setting</span></div><div class="ar">&harr;</div>
+<div class="n me"><b>PlanWitness</b><span>the model proposes an answer; code rejects answers that break the rules and decides the verdict</span></div><div class="ar">&rarr;</div>
+<div class="n"><b>4. On the pull request</b><span>a comment, and a thread on the changed line</span></div>
+</div>
+
+<h2>One line that looks harmless</h2>
+<p>A pull request turns on database encryption: <code>storage_encrypted = true</code>. Terraform's plan says the whole database is destroyed and created again. PlanWitness finds the two apps that use it and answers on the pull request.</p>
+<figure><img src="img/not-safe-data-loss.jpg" alt="PlanWitness comment: not safe, data loss yes, apps affected, what to change, repositories reviewed"><figcaption>The answer: not safe, orders are lost, which apps are down and for how long (an estimate), and what to change instead.</figcaption></figure>
+
+<h2>It finds who is affected</h2>
+<p>You can name the repositories you already know about, and PlanWitness also searches the organisation for code that uses the infrastructure. A repository counts as a candidate when its code or deployment files name something in the plan; the model then reads the files before it counts, because a name match alone can be wrong. A repository that names nothing from the plan is not reviewed.</p>
+<p><em>Reviewed</em> means a repository was searched and its files read; <em>affected</em> means the review found something in it that breaks. In the demo it searched four repositories and three use the database, so three were reviewed. For the encryption change, the two apps <code>shop-api</code> and <code>orders-worker</code> were affected. One of the three, <code>shop-loyalty</code>, was left off the list on purpose, to test that discovery finds it.</p>
+<figure><img src="img/discovery.jpg" alt="The settings file lists shop-api and orders-worker only; the review comment lists shop-loyalty as found"><figcaption>Top: the settings file (<code>include</code> and <code>exclude</code> say which repositories may be searched, <code>always</code> which are always reviewed, <code>deploy</code> which only deploy the apps). Bottom: the review found <code>shop-loyalty</code>, which is not in the list, because its deployment script targets the server named <code>shop-loyalty</code>, which is also named in the plan.</figcaption></figure>
+<p>In the comment, &ldquo;3 use this infrastructure&rdquo; counts the repositories that were reviewed. &ldquo;Apps affected&rdquo; is shorter: only the apps the review found would break.</p>
+
+<h2>Three possible answers</h2>
+<div class="verdicts">
+<div class="v red"><b>NOT SAFE</b><span>The review found a concrete break. It states data loss and downtime, with the apps affected.</span></div>
+<div class="v amber"><b>CANNOT TELL</b><span>The review could not settle a question, for example whether the data survives. It says what is unanswered, and a gap is never counted as safe.</span></div>
+<div class="v green"><b>SAFE</b><span>No break found, with a quote from the docs and a line of code behind it.</span></div>
+</div>
+<p>Downtime figures are the model's estimates, so they are often wide ranges. A missing plan gives "no review", never a pass.</p>
+<figure><img src="img/not-safe-downtime.jpg" alt="Not safe: resizing an instance, downtime 2 to 5 minutes, no data loss"><figcaption>Not safe because of downtime, with no data loss: resizing the API instance restarts it, and the worker depends on it.</figcaption></figure>
+<figure><img src="img/safe.jpg" alt="PlanWitness safe verdict on a storage increase"><figcaption>Safe: more storage for the database.</figcaption></figure>
+<figure><img src="img/safe-report.jpg" alt="Full report for the safe verdict: data loss no, the plan line, and quotes from the AWS documentation and the code"><figcaption>The full report behind it: the plan line, the reason, and the documentation and code quotes it rests on.</figcaption></figure>
+
+<h2>It sits next to your Terraform planner</h2>
+<p>PlanWitness reads plans from an S3 bucket, so it sits next to whatever plans your changes. In the demo that is Atlantis, which is the only planner tested so far; others are planned below. It waits for every plan, then reviews them as one change, as a normal check on the pull request.</p>
+<figure><img src="img/checks.jpg" alt="Merge status with five Atlantis plan checks and the PlanWitness review check"><figcaption>Here the plans come from Atlantis, next to the PlanWitness check.</figcaption></figure>
+
+<h2>For the curious: what runs where</h2>
+<p>What runs where in the demo.</p>
+<div class="infra">
+<div class="zonebox"><h4>GitHub (your organisation)</h4>
+<div class="n"><b>Infrastructure repository</b><span>Terraform stacks, the planner's config (<code>atlantis.yaml</code> in the demo), the workflow and two settings files</span></div>
+<div class="n"><b>App and deploy repositories</b><span>private, read by a read-only token</span></div>
+<div class="n"><b>Pull request</b><span>receives one comment and one thread</span></div></div>
+<div class="zonebox"><h4>Planning (your side)</h4>
+<div class="n"><b>Terraform planner</b><span>Atlantis in the demo. Plans every stack on every change and uploads the plans</span></div>
+<div class="n"><b>S3-compatible bucket</b><span>Any S3-compatible storage. One plan per stack per commit, plus the plans of the base branch</span></div></div>
+<div class="zonebox me wide"><h4>GitHub Actions runner, one job, containers from one pinned image</h4>
+<div class="infra" style="margin:0">
+<div class="n me"><b>A. Fetch</b><span>waits for every plan in the bucket and downloads them</span></div>
+<div class="n me"><b>B. Find</b><span>searches the organisation for repositories the plans point at, using a read-only token</span></div>
+<div class="n me"><b>C. Review</b><span>the model reads files and docs through tools; plain code checks the quotes and decides the verdict</span></div>
+<div class="n me"><b>D. Comment</b><span>writes the comment and opens the thread on the changed line</span></div>
+</div></div>
+<div class="zonebox out"><h4>Model (a setting)</h4>
+<div class="n"><b>Model endpoint</b><span>needs a key. In the demo it is a local model; a cloud model through its API (Anthropic or OpenAI) is a setting change. Cloud models were not tested in this setup</span></div>
+<div class="n"><b>Fallback (demo only)</b><span>if the model is down, a stand-in replays saved answers so the pipeline still runs, and the report says so. It is not a real review</span></div></div>
+<div class="zonebox out"><h4>Public internet</h4>
+<div class="n"><b>Provider docs</b><span>the Terraform registry and one allowed docs site, for example the AWS docs</span></div>
+<div class="n"><b>Image registry</b><span>holds the PlanWitness image, pinned to one exact version so a run never changes under you</span></div></div>
+</div>
+<ol class="flow">
+<li>A pull request opens. Your planner (Atlantis in the demo) plans each stack and uploads the plans; the workflow starts at the same time.</li>
+<li>Stage A: the job waits until every plan has arrived. A missing plan is reported as "no review", never as safe.</li>
+<li>Stages B to D: discovery finds the repositories that use the infrastructure, the review runs, and the answer lands on the pull request as comment D.</li>
+</ol>
+
+<h2>What leaves your infrastructure</h2>
+<p>The model sees the plan's changes (values Terraform marks as sensitive are hidden), the files it opens in your repositories (hidden files such as <code>.env</code> are not read) and the documentation pages it fetches. Where that text goes depends on the model you point it at: in the demo it stays on a local GPU, with a cloud model it goes to that provider under its terms. The only other fetches are the docs pages. The plans sit in your own bucket, and the model's tool calls are kept in the run log in GitHub Actions.</p>
+
+<h2>A finding becomes a thread</h2>
+<p>The same answer is opened as a conversation on the changed line. Resolve it when you have dealt with it, or decided to go ahead anyway.</p>
+<p><strong>Does it block a merge?</strong> Not by itself. A <code>not safe</code> answer is a comment and a thread, and the check still passes. A broken review, for example when the model or a plan is unavailable, fails the check. To make people deal with a finding, require resolved conversations on the branch, if your GitHub plan supports it for your repositories.</p>
+<figure><img src="img/thread.jpg" alt="Review thread on the storage_encrypted line with a Resolve button"></figure>
+
+<h2>You can check its work</h2>
+<p>The model reads files and docs through tools. Every quote it gives is checked to exist in the file or page before the answer counts; if a quote is not found, the answer is rejected and the model has to try again. A check that a quote exists does not prove that it supports the answer, so read the quote before you rely on it. This is advice from an AI.</p>
+<figure><img src="img/review-log.jpg" alt="Workflow log with tool calls, a rejected quote and the accepted verdict"><figcaption>The log of one review: files read, docs fetched, a quote rejected (the highlighted line: the quote was not found in the page), then the accepted answer.</figcaption></figure>
+
+<h2>Trying it, time and cost</h2>
+<p>The code, the examples and the 27 test scenarios are in the <a href="https://github.com/murrou-cell/planwitness-review">project repository</a> under the Apache-2.0 license. The example setup is one workflow file, two settings files (<code>planwitness.env</code> and <code>reviewer.yml</code>) and three kinds of secret: the bucket key, a read-only repository token and the model key. Your planner is set to upload its plans to the bucket.</p>
+<p>A review took about 3 to 5 minutes in the demo, one at a time on a local model server. A local model has no per-token cost; the cost of a cloud model per review was not measured.</p>
+
+<h2>Planned, not built yet</h2>
+<p>Only the setup above has been built and tested. These are next.</p>
+<div class="plans">
+<div class="v"><b>More Terraform planners</b><span>Terraform Cloud (HCP Terraform), GitLab CI and other runners as plan sources, so it sits next to whatever already plans your changes.</span></div>
+<div class="v"><b>The reasons behind a change</b><span>Connect knowledge sources over MCP, such as a ticketing system or a kanban board, so the model can read why a change was made and weigh it in the answer.</span></div>
+</div>
+
+<h2>How well it works, and what it does not claim</h2>
+<div class="limits">
+<p>This is a demo, not a benchmark. On 27 hand-written scenarios against a small AWS shop, run once on one local model (<code>qwen38-27b</code>), 25 matched the expected answer and none was a wrong <code>safe</code>. Cloud models were not measured, and 27 is a small sample.</p>
+<p>Only AWS was tested. Other providers, Terraform modules and Terragrunt were not.</p>
+</div>
+</main>
+</body>
+</html>

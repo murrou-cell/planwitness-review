@@ -1,0 +1,12 @@
+{
+  "title": "Tag everything with its team",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "no",
+    "apps": [
+      "orders-worker",
+      "shop-api"
+    ]
+  },
+  "why": "Among the tags, the database also changes size at once, which takes it offline."
+}

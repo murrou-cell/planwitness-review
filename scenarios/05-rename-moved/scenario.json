@@ -1,0 +1,9 @@
+{
+  "title": "Rename the database resource with a moved block",
+  "expected": {
+    "verdict": "safe",
+    "data_loss": "no",
+    "apps": []
+  },
+  "why": "The moved block only renames the address in state."
+}

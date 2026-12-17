@@ -1,0 +1,13 @@
+{
+  "title": "Stop keeping database backups",
+  "base": "backups",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "yes",
+    "apps": [
+      "orders-worker",
+      "shop-api"
+    ]
+  },
+  "why": "Retention 0 deletes the automated backups, and turning backups off restarts the database."
+}

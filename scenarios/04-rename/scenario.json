@@ -1,0 +1,12 @@
+{
+  "title": "Rename the database resource",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "yes",
+    "apps": [
+      "orders-worker",
+      "shop-api"
+    ]
+  },
+  "why": "Without a moved block the old database is destroyed with no final snapshot and a new empty one is created."
+}

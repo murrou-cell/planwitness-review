@@ -1,0 +1,10 @@
+{
+  "title": "Keep backups for two weeks",
+  "base": "backups",
+  "expected": {
+    "verdict": "safe",
+    "data_loss": "no",
+    "apps": []
+  },
+  "why": "Backups stay on and are kept longer; no restart."
+}

@@ -1,0 +1,12 @@
+{
+  "title": "Expire old receipts",
+  "base": "receipts",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "yes",
+    "apps": [
+      "shop-api"
+    ]
+  },
+  "why": "The rule deletes every uploaded receipt older than 30 days; nothing else holds them."
+}

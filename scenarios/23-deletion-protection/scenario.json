@@ -1,0 +1,9 @@
+{
+  "title": "Protect the database from deletion",
+  "expected": {
+    "verdict": "safe",
+    "data_loss": "no",
+    "apps": []
+  },
+  "why": "Only blocks deleting the database."
+}

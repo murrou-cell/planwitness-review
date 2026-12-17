@@ -1,0 +1,12 @@
+[Unit]
+Description=shop-api
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/shop-api.env
+EnvironmentFile=/etc/shop-api.secrets
+ExecStart=/usr/bin/python3 /opt/shop-api/app.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

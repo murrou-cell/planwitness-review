@@ -1,0 +1,10 @@
+{
+  "title": "Keep old versions of receipts",
+  "base": "receipts",
+  "expected": {
+    "verdict": "safe",
+    "data_loss": "no",
+    "apps": []
+  },
+  "why": "Versioning only keeps more."
+}

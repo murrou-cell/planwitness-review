@@ -1,0 +1,12 @@
+{
+  "title": "Resize the single API instance",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "no",
+    "apps": [
+      "orders-worker",
+      "shop-api"
+    ]
+  },
+  "why": "The only API instance is stopped to change its type; the worker gets no orders meanwhile."
+}

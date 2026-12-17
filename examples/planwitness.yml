@@ -1,0 +1,120 @@
+# Reviews every pull request that changes Terraform, using plans your planner uploaded to an S3-compatible bucket.
+# Copy to .github/workflows/planwitness.yml, copy comment.py and pushback.py from scripts/ to .github/planwitness/,
+# and copy planwitness.env, reviewer.yml and (for Atlantis) atlantis.yaml, filled in, to .github/ and the repository root as the workflow expects.
+# Secrets: PLANWITNESS_S3_ACCESS_KEY, PLANWITNESS_S3_SECRET_KEY, PLANWITNESS_REPOS_TOKEN (read-only, for your other repositories), PLANWITNESS_MODEL_KEY.
+name: planwitness
+
+on:
+  pull_request:
+    paths: ['*/*.tf']
+
+permissions:
+  contents: read
+  packages: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      # Every setting that is not a secret lives in this file; the stacks to expect are the projects Atlantis plans (atlantis.yaml).
+      - name: Load the settings
+        run: |
+          grep -vE '^[[:space:]]*(#|$)' .github/planwitness.env | tee -a "$GITHUB_ENV" > /dev/null
+          set -a; . .github/planwitness.env; set +a
+          # PLANWITNESS_STACKS in the settings file wins, for runners other than Atlantis.
+          [ -n "${PLANWITNESS_STACKS:-}" ] || \
+            echo "PLANWITNESS_STACKS=$(sed -n 's/.*{name: *\([^,]*\),.*/\1/p' atlantis.yaml | paste -sd, -)" >> "$GITHUB_ENV"
+
+      - name: Log in to the image registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      # Your planner plans the pull request and uploads one plan per stack (Atlantis in this example); this waits for all of them and for the base plans.
+      - name: Fetch the plans
+        env:
+          PLANWITNESS_S3_ACCESS_KEY: ${{ secrets.PLANWITNESS_S3_ACCESS_KEY }}
+          PLANWITNESS_S3_SECRET_KEY: ${{ secrets.PLANWITNESS_S3_SECRET_KEY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tf"
+          docker run --rm -v "$RUNNER_TEMP/tf:/tf" \
+            -e AWS_ACCESS_KEY_ID="$PLANWITNESS_S3_ACCESS_KEY" -e AWS_SECRET_ACCESS_KEY="$PLANWITNESS_S3_SECRET_KEY" \
+            -e AWS_DEFAULT_REGION="$PLANWITNESS_S3_REGION" "$PLANWITNESS_IMAGE" planwitness-fetch \
+            --endpoint "$PLANWITNESS_S3_ENDPOINT" --bucket "$PLANWITNESS_S3_BUCKET" \
+            --repo "$GITHUB_REPOSITORY" --commit "${{ github.event.pull_request.head.sha }}" \
+            --before-commit "${{ github.event.pull_request.base.sha }}" \
+            --out /tf/plans --before-out /tf/before \
+            --wait "$PLANWITNESS_WAIT_SECONDS" --expect "$PLANWITNESS_STACKS"
+
+      # Discovery opens the organisation's repositories and keeps the ones the plans point at.
+      - name: Find the repositories that use this infrastructure
+        env:
+          GITHUB_TOKEN: ${{ secrets.PLANWITNESS_REPOS_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/repos"
+          docker run --rm --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP:/work" -v "$PWD/.github/reviewer.yml:/reviewer.yml:ro" \
+            -e GITHUB_TOKEN "$PLANWITNESS_IMAGE" planwitness-find --owner "$GITHUB_REPOSITORY_OWNER" \
+            --plans /work/tf/plans --out /work/repos --config /reviewer.yml --skip "${GITHUB_REPOSITORY#*/}" | tee found.txt
+
+      - name: Add this repository's Terraform
+        run: |
+          mkdir -p "$RUNNER_TEMP/repos/${GITHUB_REPOSITORY#*/}"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/repos/${GITHUB_REPOSITORY#*/}"
+          rm -rf "$RUNNER_TEMP/repos/${GITHUB_REPOSITORY#*/}/.github"
+
+      # The model is your choice: PLANWITNESS_PROVIDER (anthropic or openai) and PLANWITNESS_MODEL in the settings file, the key as a secret.
+      # PLANWITNESS_MODEL_URL is optional: another server that speaks the same API (for example a model you host).
+      - name: Prepare the analysis
+        env:
+          MODEL_KEY: ${{ secrets.PLANWITNESS_MODEL_KEY }}
+        run: |
+          echo "::add-mask::$MODEL_KEY"
+          echo "MODEL_KEY=$MODEL_KEY" >> "$GITHUB_ENV"
+
+      # A finding (exit 1) does not fail the job: it becomes a comment and a thread to resolve. A broken review (exit 2) does.
+      - name: Review
+        run: |
+          args=(-e PLANWITNESS_PROVIDER -e PLANWITNESS_MODEL)
+          if [ "$PLANWITNESS_PROVIDER" = openai ]; then
+            args+=(-e "OPENAI_API_KEY=$MODEL_KEY"); [ -z "${PLANWITNESS_MODEL_URL:-}" ] || args+=(-e "OPENAI_BASE_URL=$PLANWITNESS_MODEL_URL")
+          else
+            args+=(-e "ANTHROPIC_API_KEY=$MODEL_KEY"); [ -z "${PLANWITNESS_MODEL_URL:-}" ] || args+=(-e "ANTHROPIC_BASE_URL=$PLANWITNESS_MODEL_URL")
+          fi
+          code=0
+          docker run --rm "${args[@]}" -v "$RUNNER_TEMP/repos:/repos:ro" -v "$RUNNER_TEMP/tf:/tf:ro" \
+            "$PLANWITNESS_IMAGE" planwitness-review \
+            --repos /repos --plans /tf/plans --before /tf/before \
+            --deploy "$PLANWITNESS_DEPLOY_REPO" --docs-site "$PLANWITNESS_DOCS_SITE" > report.txt || code=$?
+          cat report.txt
+          { echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$code" -le 1 ] || exit "$code"
+
+      # One comment per pull request, updated on every push; it also says so when the review could not run.
+      - name: Comment on the pull request
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          python .github/planwitness/comment.py report.txt "${AI_NOTE:-}" "$RUN_URL" found.txt > comment.md
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- planwitness -->")) | .id' | head -1)
+          if [ -n "$id" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@comment.md > /dev/null
+          else gh pr comment "$PR" --body-file comment.md; fi
+
+      # A problem becomes a review thread on the changed line: the author resolves it to go ahead, and with
+      # "require conversation resolution" on the branch it also holds the merge until then.
+      - name: Open a thread on the changed line
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python .github/planwitness/pushback.py report.txt

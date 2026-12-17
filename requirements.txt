@@ -1,0 +1,4 @@
+# What the review needs, plus the mock AWS used to make the test plans.
+-r requirements-review.txt
+-r requirements-fetch.txt
+moto[server]==5.2.6

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "planwitness": {
+      "command": ".venv/bin/python",
+      "args": ["reviewer/server.py",
+               "--plans", "${REVIEW_PLANS:-out/02-db-encryption/plans}",
+               "--before", "out/before",
+               "--deploy", "shop-deploy",
+               "--docs-site", "docs.aws.amazon.com",
+               "--docs-site", "developer.hashicorp.com",
+               "--repos", "${REVIEW_REPOS:-out/02-db-encryption/github}"]
+    }
+  }
+}

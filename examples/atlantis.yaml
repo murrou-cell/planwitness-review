@@ -1,0 +1,7 @@
+version: 3
+# Plan every stack on every change, so the review always has a plan for each one.
+# Upload the plans to the bucket after each plan (see the PlanWitness README); the workflow waits for all of them.
+projects:
+  - {name: network, dir: network, autoplan: {when_modified: ["../*/*.tf"]}}
+  - {name: database, dir: database, autoplan: {when_modified: ["../*/*.tf"]}}
+  - {name: app, dir: app, autoplan: {when_modified: ["../*/*.tf"]}}

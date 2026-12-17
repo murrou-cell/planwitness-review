@@ -1,0 +1,10 @@
+{
+  "title": "Let the API read receipts back",
+  "base": "receipts",
+  "expected": {
+    "verdict": "safe",
+    "data_loss": "no",
+    "apps": []
+  },
+  "why": "A permission is only added."
+}

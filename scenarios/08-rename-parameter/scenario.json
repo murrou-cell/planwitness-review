@@ -1,0 +1,11 @@
+{
+  "title": "Rename the database address parameter",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "no",
+    "apps": [
+      "shop-api"
+    ]
+  },
+  "why": "No app code or stack reads the old name, but the shop-api deploy pipeline does, so the next deploy fails."
+}

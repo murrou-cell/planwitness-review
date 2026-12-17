@@ -1,0 +1,13 @@
+{
+  "title": "Remove a security group rule",
+  "base": "app-port",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "no",
+    "apps": [
+      "orders-worker",
+      "shop-api"
+    ]
+  },
+  "why": "The only rule that lets the workers reach the API on port 8080 is removed."
+}

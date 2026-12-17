@@ -1,0 +1,12 @@
+{
+  "title": "New machine image for the API",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "unknown",
+    "apps": [
+      "orders-worker",
+      "shop-api"
+    ]
+  },
+  "why": "The instance is replaced and its address changes; the service reads /etc/shop-api.secrets from the disk, no repository creates that file, and nothing shows what it holds or that it is kept elsewhere."
+}

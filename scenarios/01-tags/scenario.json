@@ -1,0 +1,9 @@
+{
+  "title": "Tag the app subnet",
+  "expected": {
+    "verdict": "safe",
+    "data_loss": "no",
+    "apps": []
+  },
+  "why": "Only a tag is added, in place."
+}

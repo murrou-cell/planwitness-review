@@ -1,0 +1,9 @@
+{
+  "title": "Tag everything with its team",
+  "expected": {
+    "verdict": "safe",
+    "data_loss": "no",
+    "apps": []
+  },
+  "why": "Only tags, all in place."
+}

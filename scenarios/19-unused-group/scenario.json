@@ -1,0 +1,10 @@
+{
+  "title": "Remove an unused security group",
+  "base": "legacy-group",
+  "expected": {
+    "verdict": "safe",
+    "data_loss": "no",
+    "apps": []
+  },
+  "why": "Nothing uses the group."
+}

@@ -1,0 +1,33 @@
+# "planwitness rerun" or "pw rerun" in a pull request comment runs the review again on the same plans. GitHub runs this file from main.
+name: planwitness-command
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: write
+
+jobs:
+  rerun:
+    # Only people with write access, only on pull requests; nothing from the pull request is run or read here.
+    if: >-
+      github.event.issue.pull_request
+      && (startsWith(github.event.comment.body, 'planwitness rerun') || startsWith(github.event.comment.body, 'pw rerun'))
+      && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run the review again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+          COMMENT: ${{ github.event.comment.id }}
+        run: |
+          sha=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+          id=$(gh run list -R "$REPO" -w planwitness.yml --commit "$sha" -L 1 --json databaseId --jq '.[0].databaseId // empty')
+          [ -n "$id" ] || { echo "no review has run for $sha yet" >&2; exit 1; }
+          gh run rerun "$id" -R "$REPO"
+          gh api "repos/$REPO/issues/comments/$COMMENT/reactions" -f content=rocket > /dev/null

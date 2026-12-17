@@ -1,0 +1,41 @@
+[
+  {
+    "change": "database aws_db_instance.orders",
+    "verdict": "not safe",
+    "reason": "The database is destroyed with no final snapshot and an empty one is created; the worker gets orders through the API.",
+    "data_loss": "yes",
+    "apps": [
+      "orders-worker",
+      "shop-api"
+    ],
+    "downtime": {
+      "orders-worker": "15-60 minutes",
+      "shop-api": "15-60 minutes"
+    },
+    "proof": [
+      {
+        "file": "shop-infra/database/main.tf",
+        "line": 20,
+        "quote": "skip_final_snapshot  = true"
+      },
+      {
+        "file": "shop-infra/compute/main.tf",
+        "line": 16,
+        "quote": "user_data              = \"DB_HOST=${data.terraform_remote_state.database.outputs.db_address}\""
+      },
+      {
+        "file": "orders-worker/worker.py",
+        "line": 9,
+        "quote": "with urlopen(os.environ[\"API_URL\"], timeout=5) as response:"
+      }
+    ],
+    "downtime_source": "Usual time to delete and create a small database; restoring the data is not included.",
+    "fix": "Take a final snapshot, create a new encrypted database from the existing one with the KMS key you want, and move the orders to it; an existing instance cannot be modified to turn on encryption.",
+    "fix_proof": [
+      {
+        "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html",
+        "quote": "You can't modify an existing DB instance to turn on encryption or to change its KMS key."
+      }
+    ]
+  }
+]

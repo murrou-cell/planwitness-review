@@ -1,0 +1,9 @@
+{
+  "title": "Add a third worker",
+  "expected": {
+    "verdict": "safe",
+    "data_loss": "no",
+    "apps": []
+  },
+  "why": "The two running workers are not touched."
+}

@@ -1,0 +1,9 @@
+# Only what the Dockerfile names; test repositories, plans and keys never reach the build.
+*
+!requirements-review.txt
+!requirements-fetch.txt
+!reviewer/*.py
+!scripts/review.py
+!scripts/plan.py
+!scripts/fetch.py
+!scripts/find_repos.py

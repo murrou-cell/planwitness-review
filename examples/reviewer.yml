@@ -1,0 +1,8 @@
+# Which repositories discovery may open. Every setting is optional.
+# include / exclude: names that may be searched (wildcards allowed).
+# always: reviewed even if no plan names them.
+# deploy: repositories that only deploy your apps (manifests, pipelines).
+include: ["*"]
+exclude: ["sandbox-*"]
+always: []
+deploy: ["my-deploy"]

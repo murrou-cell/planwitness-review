@@ -1,0 +1,9 @@
+{
+  "title": "Resize one of two workers",
+  "expected": {
+    "verdict": "safe",
+    "data_loss": "no",
+    "apps": []
+  },
+  "why": "Kubernetes runs two copies on two nodes and the node agent starts again on boot, so one copy keeps working."
+}

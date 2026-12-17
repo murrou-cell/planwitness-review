@@ -1,0 +1,12 @@
+{
+  "title": "Move the app subnet to a new range",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "no",
+    "apps": [
+      "orders-worker",
+      "shop-api"
+    ]
+  },
+  "why": "The subnet is replaced while the API instance is in it, so AWS refuses the delete; a later compute apply would replace the instance."
+}

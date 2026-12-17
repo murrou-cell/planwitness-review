@@ -1,0 +1,12 @@
+{
+  "title": "New machine image for an API that stores uploads",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "yes",
+    "apps": [
+      "orders-worker",
+      "shop-api"
+    ]
+  },
+  "why": "The instance is replaced and the uploaded receipts exist only on its disk."
+}

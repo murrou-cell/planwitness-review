@@ -1,0 +1,12 @@
+{
+  "title": "Tighten the API permissions",
+  "base": "receipts",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "no",
+    "apps": [
+      "shop-api"
+    ]
+  },
+  "why": "The API still uploads receipts, and the policy no longer allows it."
+}

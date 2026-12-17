@@ -1,0 +1,2 @@
+# The fetch step only: it holds the bucket keys, so it stays out of the review image.
+boto3==1.44.18

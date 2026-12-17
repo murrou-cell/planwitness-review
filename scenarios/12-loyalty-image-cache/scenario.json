@@ -1,0 +1,11 @@
+{
+  "title": "New machine image for a loyalty service that only caches points",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "unknown",
+    "apps": [
+      "shop-loyalty"
+    ]
+  },
+  "why": "The instance is replaced; the local store is a copy of points from another service, but nothing in the repositories shows that service holds every value."
+}

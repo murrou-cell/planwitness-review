@@ -1,0 +1,9 @@
+{
+  "title": "Add a loyalty setting",
+  "expected": {
+    "verdict": "safe",
+    "data_loss": "no",
+    "apps": []
+  },
+  "why": "A new parameter that nothing reads yet."
+}

@@ -1,0 +1,11 @@
+{
+  "title": "New machine image for the loyalty service",
+  "expected": {
+    "verdict": "not safe",
+    "data_loss": "yes",
+    "apps": [
+      "shop-loyalty"
+    ]
+  },
+  "why": "The instance is replaced and the points exist only in the library's store on its disk."
+}

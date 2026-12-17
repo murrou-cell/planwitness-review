@@ -1,0 +1,12 @@
+[Unit]
+Description=shop-loyalty
+After=network-online.target
+
+[Service]
+Environment=STATE_DIR=/var/lib/shop-loyalty
+Environment=POINTS_URL=https://points.example.com/balances
+ExecStart=/usr/bin/python3 /opt/shop-loyalty/app.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

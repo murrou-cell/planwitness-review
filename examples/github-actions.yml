@@ -1,0 +1,50 @@
+# The simplest setup: this job plans your Terraform itself. Copy to .github/workflows/ in your Terraform repository.
+# Needs the secret ANTHROPIC_API_KEY. Replace OWNER with the account that publishes the image.
+name: planwitness
+
+# Never pull_request_target: it would give code from forks your secrets.
+on: pull_request
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: repos/infra
+      # To have your apps checked too, check each one out next to it (needs a token that can read it):
+      # - uses: actions/checkout@v7
+      #   with: { repository: you/your-app, path: repos/your-app, token: "${{ secrets.APPS_TOKEN }}" }
+
+      # Your usual Terraform plan, with your own cloud credentials and state.
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - name: Plan
+        working-directory: repos/infra
+        run: |
+          mkdir -p "$RUNNER_TEMP/plans"
+          terraform init -input=false
+          terraform plan -input=false -out=tfplan
+          # One file per stack, named after its folder; here the stack is the repository itself.
+          terraform show -json tfplan > "$RUNNER_TEMP/plans/infra.json"
+          rm tfplan
+
+      - name: Log in to the image registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      # The job fails unless the verdict is SAFE.
+      - name: Review
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          code=0
+          docker run --rm -v "$PWD/repos:/repos:ro" -v "$RUNNER_TEMP/plans:/plans:ro" -e ANTHROPIC_API_KEY \
+            ghcr.io/OWNER/planwitness:latest planwitness-review --repos /repos --plans /plans > report.txt || code=$?
+          cat report.txt
+          { echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
